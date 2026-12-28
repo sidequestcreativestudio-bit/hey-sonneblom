@@ -85,9 +85,42 @@ function money(value) {
   return new Intl.NumberFormat('en-ZA', { style: 'currency', currency: 'ZAR' }).format(Number(value || 0));
 }
 
+// Catalogue recovery: distinguish a script/configuration failure from a database query failure.
+function shopConnectionError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+function logShopIssue(stage, error) {
+  // Log only the error type and message, never request headers, access tokens or keys.
+  const code = String(error?.code || error?.name || 'UNKNOWN');
+  const message = String(error?.message || 'Unknown error')
+    .replace(/sb_(?:secret|publishable)_[A-Za-z0-9_-]+/g, '[redacted]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[redacted]')
+    .slice(0, 500);
+  console.error('[Hey Sonneblom] ' + JSON.stringify({ stage, code, message }));
+}
+
+function showCatalogueFailure(code) {
+  const grid = document.getElementById('product-grid');
+  if (!grid) return;
+  grid.replaceChildren();
+  const note = document.createElement('p');
+  note.className = 'empty-note';
+  note.setAttribute('role', 'status');
+  note.textContent = 'We could not load the shop catalogue. Please refresh the page or try again shortly.';
+  grid.append(note);
+  const label = document.querySelector('.demo-label');
+  if (label) label.textContent = 'Catalogue unavailable (' + code + ')';
+}
+
 function initSupabase() {
-  if (!window.supabase || !window.HEY_SONNEBLOM_SUPABASE_URL || !window.HEY_SONNEBLOM_SUPABASE_KEY) {
-    throw new Error('Supabase client configuration is missing. Check supabase-config.js and the Supabase library.');
+  if (typeof window.supabase?.createClient !== 'function') {
+    throw shopConnectionError('HS-SDK', 'The Supabase browser library did not load.');
+  }
+  if (!window.HEY_SONNEBLOM_SUPABASE_URL || !window.HEY_SONNEBLOM_SUPABASE_KEY) {
+    throw shopConnectionError('HS-CONFIG', 'The shop configuration file is missing or incomplete.');
   }
   supabaseClient = window.supabase.createClient(
     window.HEY_SONNEBLOM_SUPABASE_URL,
@@ -332,6 +365,8 @@ async function loadPublicProducts() {
     grid.replaceChildren();
 
     if (!data?.length) {
+      const label = document.querySelector('.demo-label');
+      if (label) label.textContent = '0 available items';
       grid.innerHTML = categorySlug
         ? '<div class="category-empty"><span>🌻</span><h3>Something lovely is on its way</h3><p>There are no available items in this category just yet. Please check back soon.</p><a class="secondary-button" href="index.html#shop-categories">Browse all categories</a></div>'
         : '<p class="empty-note">No items are available just yet. Please check back soon. 🌻</p>';
@@ -351,8 +386,8 @@ async function loadPublicProducts() {
     const label = document.querySelector('.demo-label');
     if (label) label.textContent = `${data.length} available ${data.length === 1 ? 'item' : 'items'}`;
   } catch (error) {
-    console.error('Product catalogue error:', error);
-    grid.innerHTML = '<p class="empty-note">We could not load the shop catalogue. Please try again shortly.</p>';
+    logShopIssue('catalogue-query', error);
+    showCatalogueFailure('HS-CATALOGUE');
   }
 }
 function setCustomerMessage(message, isError = false) {
@@ -1202,7 +1237,13 @@ cartOverlay?.addEventListener('click', (event) => {
 });
 
 
-  initCustomerAuth();
+  // A customer-account initialisation error must not prevent public browsing.
+  try {
+    initCustomerAuth();
+  } catch (error) {
+    logShopIssue('customer-auth-init', error);
+    setCustomerMessage('Customer accounts are temporarily unavailable. Please try again later.', true);
+  }
   loadPublicProducts();
 }
 function setAdminMessage(message, isError = false) {
@@ -1646,8 +1687,17 @@ async function main() {
       initShop();
     }
   } catch (error) {
-    console.error(error);
-    showToast(error.message || 'The shop could not connect.');
+    logShopIssue('page-init', error);
+    const code = ['HS-SDK', 'HS-CONFIG'].includes(error?.code) ? error.code : 'HS-CLIENT';
+    showCatalogueFailure(code);
+    if (document.body.classList.contains('admin-page')) {
+      const loginPanel = document.getElementById('login-panel');
+      const dashboard = document.getElementById('dashboard-content');
+      if (loginPanel) loginPanel.hidden = false;
+      if (dashboard) dashboard.hidden = true;
+      setAdminMessage('The shop connection could not initialise (' + code + '). Please refresh and try again.', true);
+    }
+    showToast('The shop could not connect (' + code + '). Please refresh and try again.');
   }
 }
 
