@@ -1,0 +1,31 @@
+name: Hey Sonneblom database health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4,12,20 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hey-sonneblom-database-health
+  cancel-in-progress: false
+
+jobs:
+  shop-catalogue:
+    name: Main store catalogue (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Check out website source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run offline health-check tests
+        run: python3 -m unittest discover -s tests -p 'test_catalogue_health.py'
+
+      - name: Check live store catalogue
+        run: python3 scripts/check_catalogue_health.py
