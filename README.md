@@ -1,63 +1,87 @@
 # Hey Sonneblom 🌻 Thrifting Clothes
 
-**Build audit and recovery checkpoint: 28 December 2026**
+**Build checkpoint: 28 December 2026 | Infrastructure 0B.1: main-store health monitoring**
 
 - Live shop: https://sidequestcreativestudio-bit.github.io/hey-sonneblom/
 - Seller dashboard: https://sidequestcreativestudio-bit.github.io/hey-sonneblom/admin.html
 - Repository: https://github.com/sidequestcreativestudio-bit/hey-sonneblom
-- Baseline audited: `Website (2).zip` (source file timestamps 22 November 2026).
+- Current baseline: user-supplied `Website(1).zip`, including the earlier diagnostic update.
+- Previous audit baseline: `Website (2).zip` (22 November 2026 source files).
 - Stack: HTML, CSS, JavaScript, GitHub Pages, two Supabase projects.
 - Preserve the agreed sunflower boutique theme and approved invoice design.
 
-## 0. Current incident and release gate
+## 0. Current checkpoint and recovery record
 
-**STOP: catalogue recovery is the active task.** Do not add features or change database policies until Rachel's stock is visible again.
+**Current task: infrastructure health monitoring, first main-store check.** Both projects have been resumed. Do not repeat the working login or catalogue recovery steps unless a new failure occurs.
 
-Evidence:
-- The supplied homepage is stuck on “Loading catalogue…”. The supplied category screenshot displays “Supabase client configuration is missing. Check supabase-config.js and the Supabase library.”
-- That exact error is thrown before fetching catalogue rows if the SDK or required shop config globals are missing.
-- Both expected project URLs and publishable-key-shaped values are present in the supplied config file. Their validity in production is not verified. No secret/service role keys were found in that file.
-- All six pages previously used inconsistent cache versions for the same app script; config was unversioned. All referenced the external Supabase v2 SDK.
-- Independent read-only live check: the homepage and Tops & Shirts loaded their layout on 28 December, but both ultimately displayed “We could not load the shop catalogue. Please try again shortly.” That indicates the catalogue query path was reached and caught an error in that browser. The original console error was rendered as an object, so its exact message was not available.
-- The source still queries products and nested `product_images` and renders `image_url`. The symptom is missing catalogue rows, not simply missing image thumbnails. There is no evidence in this ZIP that uploaded images were deleted.
-- Uploaded product images live in Supabase Storage, not the GitHub Pages source ZIP. Neither their current existence nor the live database row counts can be verified from the ZIP.
+### Confirmed recovery and live evidence (28 December 2026)
 
-### Step 0A: one read-only check, before any deployment
+- [x] Main store project paused; user confirmed in Supabase Dashboard.
+- [x] Main store resumed, existing products and photographs visible again, confirmed by user.
+- [x] Admin sign-in and dashboard navigation verified by screenshot.
+- [x] Original test order survives and appears in admin Orders: HSO-D06A39E7, 21 November 2026, pending, local collection, HS-00086 pants, R20.00 subtotal, R0.00 delivery, R20.00 total.
+- [x] Customer project was also paused; after resuming, user confirmed existing customer account access returned.
+- [ ] Verify admin stock counts: dashboard showed available/reserved/sold = 0, pending orders = 1. Public catalogue was restored; admin product list and count discrepancy still need investigation. Do not assume inventory was lost.
+- [ ] Password reset: earlier request failed during customer database pause. Recovery link returned to homepage. End-to-end post-resume reset not verified; existing recovery callback does not explicitly open the account dialog. Retest with fresh link before changing code. Never share reset URLs/tokens.
+- [ ] Verify full stock/image inventory and backups; user confirmation of visible products is not an exhaustive storage audit.
 
-Open the **main shop** project (`ggirkzulerniqvsrtvxe`), not the customer project. If the dashboard says the project is paused, report that status before doing anything else. Otherwise use SQL Editor to run:
+**Root cause:** both Free-plan Supabase projects paused. Recovery was achieved by resuming projects, rather than changing keys, permissions or stock records. Earlier browser symptoms were catalogue loading failure and “Failed to fetch” for authentication. No new account creation was needed.
+
+### Earlier frontend diagnostic patch
+
+The latest supplied source includes the previous catalogue diagnostic update. Its code distinguishes missing SDK/config, client initialization failure, and catalogue failure (HS-SDK, HS-CONFIG, HS-CLIENT, HS-CATALOGUE); uses consistent cache version 20261228-1 for app/config; shows a clear unavailable or empty state; and isolates synchronous customer-auth startup errors. Eight offline regression scenarios passed. The exact deployed source identity remains unverified; preserve the user's latest backup. No new frontend edits in this checkpoint.
+
+### Infrastructure 0B.1: main-store health workflow (prepared; not deployed)
+
+New files only:
+- `.github/workflows/database-health.yml`
+- `scripts/check_catalogue_health.py`
+- `tests/test_catalogue_health.py`
+
+This workflow checks the **main shop** public products API using the same public configuration used by the storefront. It issues a read-only request for at most one available product and its image relation, checking HTTP status and response structure. It never prints credentials, row contents or image URLs and does not write database records. An empty successful response is reported as reachable with a warning, not proof that stock is present. It does not verify every photograph, customer sign-in or private database permissions.
+
+The workflow uses GitHub-hosted Ubuntu runners, read-only repository permission, official checkout action with credential persistence disabled, and the Python standard library. It runs six offline tests before each live request. The current build passed all six tests locally. No dependency installation, secrets, new SQL functions, database permission changes, frontend changes or production requests were made for this patch.
+
+Scheduled times: 06:17, 14:17 and 22:17 SAST (04:17, 12:17 and 20:17 UTC). The 17-minute offset avoids peak top-of-hour scheduling load. These are target times, not guaranteed exact execution times.
+
+#### Step 0B.1 next live test
+
+1. Back up the repository first. Extract the ZIP.
+2. Copy the three new files above and the updated README into the **existing repository root** (where index.html already lives). Keep the folder paths exactly as shown, especially the hidden .github folder. Do not upload a nested Website folder. No need to replace the existing runtime files or config.
+3. Commit and push to the default branch. Existing GitHub Pages hosting settings and other workflows must remain unchanged.
+4. Open https://github.com/sidequestcreativestudio-bit/hey-sonneblom/actions and select **Hey Sonneblom database health**.
+5. Choose **Run workflow**, choose the default branch, and run it once.
+6. Open the job **Main store catalogue (read-only)** and the step **Check live store catalogue**. Expected: a green check and PASS. A warning for zero available products is not a normal stock-verification result if stock is listed publicly. Report the result; do not change RLS/keys if it fails.
+7. Confirm one scheduled run later and configure GitHub Actions failure notifications (GitHub notification settings, Actions, email or web, only notify for failed workflows). Notification delivery depends on account settings. No notification setup has been performed yet.
+
+Supabase Free projects may pause after insufficient database activity over seven days. Genuine catalogue requests can reduce this risk, not guarantee uptime. GitHub schedules can be delayed and public-repository schedules can be disabled after 60 days of repository inactivity. Review Actions regularly. Do not add fake commits or artificial records. Paid Supabase projects are the guaranteed alternative to inactivity pausing, but the agreed development preference is Free for now.
+
+Official references:
+- https://supabase.com/docs/guides/platform/free-project-pausing
+- https://supabase.com/docs/guides/api/creating-routes
+- https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+- https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications
+
+### Infrastructure 0B.2: customer database monitoring (next, not yet implemented)
+
+After the main-store live check is confirmed, inspect the customer project for a safe non-sensitive database health endpoint. If needed, create a dedicated read-only no-data health RPC as one separately reviewed migration, grant only the intended execution permissions, and test it before extending the workflow. Do not grant anonymous access to customer_profiles, expose authentication data, create fake sign-ins, or place service-role keys/passwords in browser files. A service health URL alone does not prove database activity. Monitor both independently and retain a separate backup/recovery plan.
+
+### Future troubleshooting: read-only stock and storage inventory
+
+If catalogue visibility or stock counts fail again, first check project status, then use this diagnostic in the main project SQL Editor only if appropriate:
 
 ```sql
 select
   (select count(*) from public.products) as products,
-  (select count(*) from public.products
-    where status = 'available') as available_products,
+  (select count(*) from public.products where status = 'available') as available_products,
   (select count(*) from public.product_images) as image_links,
-  (select count(*) from public.products p
-    where p.status = 'available'
-      and exists (select 1 from public.product_images pi
-                  where pi.product_id = p.id)) as available_with_image_links,
-  (select count(*) from storage.objects
-    where bucket_id = 'product-images') as stored_objects;
+  (select count(*) from public.products p where p.status = 'available'
+    and exists (select 1 from public.product_images pi where pi.product_id = p.id))
+    as available_with_image_links,
+  (select count(*) from storage.objects where bucket_id = 'product-images') as stored_objects;
 ```
 
-Send the counts or any SQL error. Do not modify, delete, re-upload, restore, change RLS, or rotate keys while diagnosing. A positive storage metadata count suggests files are recorded; it does not prove each image file can be opened or each link matches a file. If all counts look healthy, the next test is the anonymous catalogue request / access to a representative image, then investigate the precise failure. If counts are missing, examine provenance and backups before deciding on recovery. No production data access or mutation was performed during this audit.
-
-### Prepared frontend diagnostic update (not yet deployed)
-
-The accompanying archive is a candidate diagnostic patch, not a confirmed restoration:
-- All six HTML entry points now reference the same versioned app and config scripts (`20261228-1`).
-- The grid and badge show an explicit unavailable state instead of remaining indefinitely on a false loading state when initialization/query fails.
-- HS-SDK: Supabase browser library missing.
-- HS-CONFIG: required shop config values absent.
-- HS-CLIENT: other page initialization failure.
-- HS-CATALOGUE: catalogue query or rendering failed. Developer Console logs a structured stage/code/message for investigation.
-- Empty successful results explicitly show 0 available items.
-- A synchronous customer-auth startup failure no longer blocks public product loading.
-- Admin startup connection failure shows the login panel and error instead of hiding both panels. This does not bypass admin authorization.
-
-The two project configurations, SDK source URL, product query, cart and checkout rules, admin order/query/write logic, CSS, original PDF, and database are untouched. No SQL migrations, permission changes, secret changes, email sends or test orders have been performed.
-
-Only deploy after reviewing the Step 0A result and deciding this diagnostic patch is the appropriate one next. Preserve the current live source backup. If deploying, replace the seven changed website runtime files (`app.js` plus six HTML files) and this README; do not overwrite production configuration if it differs from the ZIP. Keep the existing stylesheet and invoice PDF. The package includes the unchanged source files for a complete backup copy. Commit to the configured publishing branch, wait for GitHub Pages deployment, then hard refresh the homepage once. If it still fails, report the badge and the Developer Console line beginning `[Hey Sonneblom]` (do not share tokens or keys). No additional changes until this test is reviewed.
+Storage metadata counts are not proof that every file can be opened. Do not delete, re-upload, change RLS, rotate keys or restore data unnecessarily. This read-only SQL is archived for troubleshooting; it is not the next test.
 
 ## 1. Build status and evidence
 
@@ -70,15 +94,16 @@ Status terms:
 
 | Phase | Status | Evidence / gate |
 |---|---|---|
-| 1. Foundation | Previously confirmed; current catalogue blocked | Live layout and static GitHub Pages load, four collection links. |
-| 2. Database, stock and seller login | Previously confirmed; retest | Product CRUD, image upload, category/status/featured controls, role check. Storage/data recovery first. |
-| 3. Collections | Previously confirmed; current catalogue blocked | Four collection pages, available-status filtering, category slugs, product-image joins. |
+| 0B. Infrastructure | Main workflow prepared; customer monitoring pending | Both paused projects restored; first live workflow run outstanding. |
+| 1. Foundation | Previously confirmed; catalogue restored | Live layout and static GitHub Pages load, four collection links. |
+| 2. Database, stock and seller login | Login restored; stock counters need verification | Product CRUD and images previously tested; admin dashboard shows zero stock. |
+| 3. Collections | Catalogue restored; all collections retest pending | Four collection pages, available-status filtering, category slugs, product-image joins. |
 | 4. Product Quick-View | Previously confirmed; retest | Modal with first image, price, size, brand, reference, description, bag action and close controls. |
-| 5. Customer accounts | Core previously confirmed; unfinished security/tests | Separate customer authentication, profile save/reload, registration, login/logout, password reset code. |
+| 5. Customer accounts | Sign-in restored; unfinished recovery/security tests | Separate customer authentication, profile save/reload, registration, login/logout, password reset code. |
 | 6. Bag | Implemented, partially tested | Homepage overlay, count, add/remove, local storage, one item per product ID. Category flow incomplete. |
 | 7A. Courier checkout | Previously confirmed screens; retest and gaps | Collection/PUDO/PAXI, parcel guidance, active tariffs and buffer, review page. Express absent. |
-| 7B. Order submission and reservation | Frontend implemented; backend reported; end-to-end revalidation | Edge function call, customer JWT, order item IDs, 48-hour message, success/error states. No backend source in archive. |
-| 8A. Admin dashboard | Implemented, previously reviewed visually | Tabs, counts, stock and order overview; reports placeholder. |
+| 7B. Order submission and reservation | Original test order confirmed in admin; expiry/security retests pending | Existing order HSO-D06A39E7 is visible with correct R20 total; backend source not included. |
+| 8A. Admin dashboard | Sign-in/navigation and test order confirmed; stock counts unresolved | Tabs, stock and order overview; reports placeholder. |
 | 8B. Invoice/payment | Design approved only | Approved A4 PDF reference in Invoice folder; no generated order-specific invoices, payment state workflow or emails. |
 | 8C. Fulfilment and order history | Planned | Order display can show stored tracking; no tracking update or ready-to-collect actions. |
 | 9. Analytics, polish and launch | Planned | Reports placeholder, final UX/security/functional tests and production readiness pending. |
@@ -95,7 +120,8 @@ Previously established:
 - Quick-view modal with first image, keyboard opening and Escape/backdrop/close.
 
 Outstanding:
-- [ ] Recover catalogue and verify that previously uploaded images display, including in admin. Restore only if necessary and from verified sources.
+- [x] Restore public catalogue and previously uploaded photographs (user confirmed).
+- [ ] Verify full admin stock list and photo inventory; restore only if necessary and from verified sources.
 - [ ] Test all four collections and Quick-View after recovery. Check an item with and without a photo.
 - [ ] Fix stock edit data-loss risk: admin product query omits `description`, but edit form writes description. Saving an existing description could overwrite it with null.
 - [ ] Improve product edit/photo controls (show existing photos, choose primary photo, preserve links, handle partial upload failure and duplicates). Current upload is not atomic with product save; adding photos restarts display_order at zero; a failed insert can leave orphaned storage files. No cleanup until backed up.
@@ -106,7 +132,7 @@ Outstanding:
 
 ### Phase 5: accounts and profiles
 
-Previously confirmed: customer registration and email confirmation, sign-in/out, account icon and approved welcome, profile fields load/save/reload. Password recovery UI, reset-email request and update-password handlers exist.
+Previously confirmed: customer registration and email confirmation, sign-in/out, account icon and approved welcome, profile fields load/save/reload. Customer account access restored after resuming the separate project (28 December). Password recovery UI, reset-email request and update-password handlers exist; fresh reset test remains pending.
 - [ ] Verify customer profile RLS for SELECT/INSERT/UPDATE and test isolation using two customer accounts; verify role grants without broad public access.
 - [ ] Test editing profile after initial save, input validation, reset flow including link and modal, branded confirmation email, automatic session timeout, and desktop/mobile.
 - [ ] Verify account handling on every category page. Current category pages lack account overlay/icon; `initCustomerAuth()` exits when the homepage-only element is absent.
@@ -149,7 +175,8 @@ Previously reported backend setup in conversation:
 Remaining:
 - [ ] Verify deployed Edge and SQL definitions against current schema/permissions, JWT verification on the correct customer project, no anonymous or cross-customer order access. Do not change existing security blindly.
 - [ ] Confirm the cross-project customer_id relationship fix actually exists; do not assume old README's same-project auth FK applies.
-- [ ] Verify one real controlled test order (after approval), inspect orders + order_items, exact products/totals/status/reservation expiry. Record successful reference and result, not simply a button or success toast.
+- [x] Original controlled order survived the pause and is confirmed in admin: HSO-D06A39E7, pending, local collection, R20 total, HS-00086 pants.
+- [ ] Verify exact underlying orders + order_items rows and reservation expiry; reuse the existing test order for upcoming invoice testing if appropriate and do not place a new order until approved.
 - [ ] Verify RPC is atomic, locks/checks stock, recalculates prices and valid rates, rejects duplicate/unavailable products, prevents over-reservation, and supports safe idempotent retries.
 - [ ] Verify expiry release job actually runs; 48-hour message/database expiry alone does not release stock. Confirm one expiry test, cancellation and failure rollback.
 - [ ] Reset order-success summary state for subsequent checkout. Current success handler hides Place order and back actions; reopening checkout does not reset them. Refresh catalogue after accepted order and use authoritative order response.
@@ -158,7 +185,8 @@ Remaining:
 ### Phase 8A: seller workspace
 
 Source contains Dashboard, Orders, Stock management and Reports tabs. Dashboard shows available/reserved/sold and pending order counts. Quick actions and tab switches exist. Orders are **read-only** and display details, totals, notes, optional tracking.
-- [ ] Verify login, sign-out, tab buttons, current counts and order list with actual order. Confirm admin role/RLS enforced server-side on both orders and stock, not just UI.
+- [x] Seller sign-in, tab navigation and existing test order confirmed after recovery.
+- [ ] Verify dashboard stock counts against the admin product list; sign-out retest and confirm admin role/RLS enforced server-side on both orders and stock, not just UI.
 - [ ] Fix admin error visibility after successful login: admin-message is in the hidden login panel; product-message exists but is not used by product save. Remove unnecessary user/profile console logs.
 - [ ] Add separate Add Stock and Manage Stock screens if desired, filters, stock search and order search/status filters.
 - [ ] Add admin session timeout, discreet footer entry, stock status restrictions for items reserved by an order.
@@ -190,20 +218,28 @@ Approved reference: `Invoice/Hey_Sonneblom_Invoice_Design_v3.pdf`, one A4 page. 
 - [ ] Full live desktop/mobile regression: both auth flows, profiles, all categories, quick-view, bag, one-of-one checkout, payment, invoice, fulfilment, customer history, admin.
 - [ ] Verify database and storage backups (separately), restoration plan, secure key handling, RLS, production deployment discipline.
 
-## 3. Order of work (locked until recovery)
+## 3. Current prioritized order of work
 
-1. Recovery: read-only inventory check, then one targeted repair and one live test.
-2. Small regression fixes, one at a time: product edit preservation; category auth/bag; account and cart safety; checkout consistency.
-3. Verify existing backend before one controlled real order test and reservation lifecycle tests.
-4. Admin order workflow: invoice/Pending, Paid, email confirmation, courier or collection fulfilment, tracking and customer history. Complete each stage and test before starting the next.
-5. Add Shoes and Kids' Clothing categories in an isolated schema/UI task; can move earlier with agreement once recovery is confirmed.
-6. Admin reporting, analytics, final visual polish and launch checklist.
+- [x] Resume both Supabase projects, recover visible catalogue, verify seller/customer login and existing test order.
+- [ ] **NOW: Infrastructure 0B.1** deploy and manually verify main-store health workflow, then check scheduled run and failure notification settings.
+- [ ] **NEXT: Infrastructure 0B.2** design and test a safe customer DB health endpoint without exposing profiles, then extend the workflow.
+- [ ] Retest password reset; fix account dialog recovery if needed. Verify zero admin stock counters; preserve product descriptions on edit.
+- [ ] Review backup and recovery for database plus storage files separately.
+- [ ] Small regression fixes one at a time: category account/bag, account/cart safety, checkout detail consistency, stock status handling.
+- [ ] Verify backend order integrity and reservation expiry, cancellation, concurrency and retry safety. Existing test order documented; do not repeat proven work unnecessarily.
+- [ ] Set up email notification infrastructure (agreed sender and safe server-side email service), test one message; implement approved branded invoice generation and pending-payment process.
+- [ ] Admin payment confirmation (manual verification by Rachel) and customer confirmation email.
+- [ ] Courier tracking or Ready to Collect, completion notifications, customer order history.
+- [ ] Shoes and Kids' Clothing categories in isolated schema/UI task; reorder earlier only by agreement.
+- [ ] Admin reports, analytics, final visual polish and launch checklist.
+
+Always document changed files, offline results, live results, blockers and the next single test in this README. Keep proven functionality stable; do not mark an implementation complete simply because it appears in source. User requests are the source of truth for requirements and phase changes.
 
 ## 4. Architecture, security and deployment
 
 Main shop/seller project: `ggirkzulerniqvsrtvxe`; tables categories, products, product_images, profiles, orders, order_items, courier_rates, courier_settings; storage bucket product-images; main Edge function create-customer-order. Customer project: `njseqvvpefhhwgjecqed`; customer auth and customer_profiles. Keep projects and sessions distinct.
 
-The current ZIP includes only static website files and the design PDF, not authoritative deployed Edge source, DB schema, storage backups, secrets or scheduled jobs. Keep those backend artifacts in a separate controlled repository/backup to permit future audits. Frontend must contain only public/publishable keys. Never disable RLS or grant broad access to fix a connection problem. Do not share passwords, bearer tokens, or secrets in screenshots.
+The current ZIP includes static website files, the design PDF, and proposed GitHub monitoring scripts, not authoritative deployed Edge source, DB schema, storage backups, secrets or existing database schedules. Keep those backend artifacts in a separate controlled repository/backup to permit future audits. Frontend must contain only public/publishable keys. Never disable RLS or grant broad access to fix a connection problem. Do not share passwords, bearer tokens, or secrets in screenshots.
 
 Main files:
 - `index.html`: homepage, account, bag and checkout.
@@ -213,14 +249,20 @@ Main files:
 - `supabase-config.js`: public configuration for both projects, unchanged.
 - `Invoice/`: approved visual reference.
 - `tests/catalogue-recovery.test.cjs`: offline diagnostic checks, no production calls.
+- `.github/workflows/database-health.yml`: proposed scheduled main-store check, manual trigger included.
+- `scripts/check_catalogue_health.py`: read-only main-store API check.
+- `tests/test_catalogue_health.py`: six offline health-check regression tests.
 
 ### Validation recorded on 28 December 2026
 
 - Original and revised app.js and config syntax checked with Node.
 - All 8 offline diagnostic regression scenarios pass (missing SDK, config absence, query error, empty results, image selection/order, admin startup failure, auth-startup isolation, log redaction). DOM and Supabase mocked; no private data or live integration involved.
 - HTML scripts aligned across all 6 entry points; original CSS/config/invoice bytes preserved.
-- Live failure reproduced; live recovery not verified.
-- No database writes, order creation, secret rotation, production deployment or image deletion.
+- Live outage reproduced earlier; user later confirmed public stock/photos, admin login, test order, customer login restored.
+- Six offline health-check test cases passed; existing eight diagnostic scenarios also passed again on latest upload.
+- Existing frontend, config, stylesheet and PDF bytes preserved in the monitoring update.
+- Main-store workflow manual and scheduled live runs not yet verified; customer monitor not implemented.
+- No database writes, order creation, secret rotation, production deployment or image deletion performed in this patch.
 
 Before each release: back up files and stock, verify diff, run syntax and relevant regression checks, deploy only intended changes, test one change at a time and update this document with user-confirmed results. Keep an explicit rollback copy.
 
